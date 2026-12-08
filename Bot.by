@@ -1,0 +1,77 @@
+
+import os
+import json
+import time
+import urllib.request
+import urllib.parse
+
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+
+if not TOKEN:
+    raise RuntimeError("Telegram bot token is missing")
+
+BASE_URL = f"https://api.telegram.org/bot{TOKEN}/"
+
+
+def telegram_request(method, data=None):
+    url = BASE_URL + method
+    encoded_data = urllib.parse.urlencode(data or {}).encode("utf-8")
+
+    request = urllib.request.Request(url, data=encoded_data)
+
+    with urllib.request.urlopen(request, timeout=40) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def send_message(chat_id, text):
+    telegram_request("sendMessage", {
+        "chat_id": chat_id,
+        "text": text
+    })
+
+
+def main():
+    print("EGX Smart Analyst Bot is running")
+
+    offset = None
+
+    while True:
+        try:
+            data = {"timeout": 30}
+
+            if offset is not None:
+                data["offset"] = offset
+
+            result = telegram_request("getUpdates", data)
+
+            for update in result.get("result", []):
+                offset = update["update_id"] + 1
+
+                message = update.get("message")
+
+                if not message:
+                    continue
+
+                chat_id = message["chat"]["id"]
+                text = message.get("text", "")
+
+                if text == "/start":
+                    reply = (
+                        "أهلاً بك في EGX Smart Analyst 📊\n"
+                        "مساعدك لمتابعة وتحليل أسهم البورصة المصرية.\n"
+                        "سيتم تجهيز الخدمات قريباً."
+                    )
+                elif text == "/help":
+                    reply = "أرسل /start لبدء استخدام المساعد."
+                else:
+                    reply = "تم استلام رسالتك. خدمات التحليل قيد التجهيز."
+
+                send_message(chat_id, reply)
+
+        except Exception as error:
+            print("Error:", error)
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
